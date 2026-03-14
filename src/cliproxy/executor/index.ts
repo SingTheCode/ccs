@@ -37,6 +37,10 @@ import { supportsModelConfig, isModelBroken, getModelIssueUrl, findModel } from 
 import { CodexReasoningProxy } from '../codex-reasoning-proxy';
 import { ToolSanitizationProxy } from '../tool-sanitization-proxy';
 import {
+  OpenAIResponseSanitizationProxy,
+  writeProxyState,
+} from '../openai-response-sanitization-proxy';
+import {
   findAccountByQuery,
   getProviderAccounts,
   setDefaultAccount,
@@ -860,6 +864,29 @@ export async function execClaudeWithCLIProxy(
     ? `http://127.0.0.1:${toolSanitizationPort}`
     : initialEnvVars.ANTHROPIC_BASE_URL;
 
+  // 9b. Setup OpenAI-compat response sanitization proxy
+  let openaiResponseProxy: OpenAIResponseSanitizationProxy | null = null;
+  let openaiResponseProxyPort: number | null = null;
+
+  if (initialEnvVars.ANTHROPIC_BASE_URL) {
+    try {
+      openaiResponseProxy = new OpenAIResponseSanitizationProxy({
+        upstreamBaseUrl: initialEnvVars.ANTHROPIC_BASE_URL,
+        verbose,
+      });
+      openaiResponseProxyPort = await openaiResponseProxy.start();
+      writeProxyState(openaiResponseProxyPort);
+      log(`OpenAI response sanitization proxy active on port ${openaiResponseProxyPort}`);
+    } catch (error) {
+      const err = error as Error;
+      openaiResponseProxy = null;
+      openaiResponseProxyPort = null;
+      if (verbose) {
+        console.error(warn(`OpenAI response sanitization proxy disabled: ${err.message}`));
+      }
+    }
+  }
+
   // 10. Setup Codex reasoning proxy (single-provider Codex only)
   let codexReasoningProxy: CodexReasoningProxy | null = null;
   let codexReasoningPort: number | null = null;
@@ -1044,7 +1071,8 @@ export async function execClaudeWithCLIProxy(
     codexReasoningProxy,
     toolSanitizationProxy,
     httpsTunnel,
-    verbose
+    verbose,
+    openaiResponseProxy
   );
 }
 

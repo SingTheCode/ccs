@@ -22,6 +22,7 @@ import { detectRunningProxy, waitForProxyHealthy, reclaimOrphanedProxy } from '.
 import { withStartupLock } from '../startup-lock';
 import { killProcessOnPort } from '../../utils/platform-commands';
 import { stopQuotaMonitor } from '../quota-manager';
+import { clearProxyState } from '../openai-response-sanitization-proxy';
 
 export interface ProxySessionResult {
   sessionId?: string;
@@ -176,7 +177,8 @@ export function setupCleanupHandlers(
   codexReasoningProxy: unknown,
   toolSanitizationProxy: unknown,
   httpsTunnel: unknown,
-  verbose: boolean
+  verbose: boolean,
+  openaiResponseProxy?: unknown
 ): void {
   const log = (msg: string) => {
     if (verbose) {
@@ -202,6 +204,15 @@ export function setupCleanupHandlers(
       'stop' in toolSanitizationProxy
     ) {
       (toolSanitizationProxy as { stop: () => void }).stop();
+    }
+
+    if (
+      openaiResponseProxy &&
+      typeof openaiResponseProxy === 'object' &&
+      'stop' in openaiResponseProxy
+    ) {
+      (openaiResponseProxy as { stop: () => void }).stop();
+      clearProxyState();
     }
 
     if (httpsTunnel && typeof httpsTunnel === 'object' && 'stop' in httpsTunnel) {
@@ -233,6 +244,15 @@ export function setupCleanupHandlers(
       'stop' in toolSanitizationProxy
     ) {
       (toolSanitizationProxy as { stop: () => void }).stop();
+    }
+
+    if (
+      openaiResponseProxy &&
+      typeof openaiResponseProxy === 'object' &&
+      'stop' in openaiResponseProxy
+    ) {
+      (openaiResponseProxy as { stop: () => void }).stop();
+      clearProxyState();
     }
 
     if (httpsTunnel && typeof httpsTunnel === 'object' && 'stop' in httpsTunnel) {
@@ -270,6 +290,14 @@ export function setupCleanupHandlers(
       'stop' in toolSanitizationProxy
     ) {
       (toolSanitizationProxy as { stop: () => void }).stop();
+    }
+
+    if (
+      openaiResponseProxy &&
+      typeof openaiResponseProxy === 'object' &&
+      'stop' in openaiResponseProxy
+    ) {
+      (openaiResponseProxy as { stop: () => void }).stop();
     }
 
     if (httpsTunnel && typeof httpsTunnel === 'object' && 'stop' in httpsTunnel) {
