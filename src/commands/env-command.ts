@@ -13,6 +13,7 @@ import { CLIPROXY_DEFAULT_PORT } from '../cliproxy/config/port-manager';
 import { isUnifiedMode, loadUnifiedConfig } from '../config/unified-config-loader';
 import { expandPath } from '../utils/helpers';
 import { getCcsDir } from '../utils/config-manager';
+import { readProxyState } from '../cliproxy/openai-response-sanitization-proxy';
 import { ProfileRegistry } from '../auth/profile-registry';
 import { getProfileLookupCandidates } from '../utils/profile-compat';
 
@@ -60,8 +61,10 @@ export function transformToOpenAI(envVars: Record<string, string>): Record<strin
   const result: Record<string, string> = {};
   if (apiKey) result['OPENAI_API_KEY'] = apiKey;
   if (baseUrl) {
-    result['OPENAI_BASE_URL'] = baseUrl;
-    result['LOCAL_ENDPOINT'] = baseUrl;
+    const proxyState = readProxyState();
+    const effectiveBaseUrl = proxyState ? `http://127.0.0.1:${proxyState.port}` : baseUrl;
+    result['OPENAI_BASE_URL'] = effectiveBaseUrl;
+    result['LOCAL_ENDPOINT'] = effectiveBaseUrl;
   }
   if (model) result['OPENAI_MODEL'] = model;
   return result;
