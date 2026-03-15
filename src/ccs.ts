@@ -21,7 +21,9 @@ import {
   CLIProxyProvider,
   ensureCliproxyService,
   isAuthenticated,
+  OpenAIResponseSanitizationProxy,
 } from './cliproxy';
+import { writeProxyState, clearProxyState } from './cliproxy/openai-response-sanitization-proxy';
 import { getEffectiveEnvVars, getCompositeEnvVars } from './cliproxy/config/env-builder';
 import { CLIPROXY_DEFAULT_PORT } from './cliproxy/config/port-manager';
 import {
@@ -37,7 +39,7 @@ import { fail, info, warn } from './utils/ui';
 import { isCopilotSubcommandToken } from './copilot/constants';
 
 // Import centralized error handling
-import { handleError, runCleanup } from './errors';
+import { handleError, runCleanup, registerCleanup } from './errors';
 
 // Import extracted command handlers
 import { handleVersionCommand } from './commands/version-command';
@@ -893,9 +895,37 @@ async function main(): Promise<void> {
               )
             : getEffectiveEnvVars(provider, cliproxyPort, customSettingsPath);
 
+        let sanitizedBaseUrl = envVars['ANTHROPIC_BASE_URL'] || '';
+        if (sanitizedBaseUrl) {
+          try {
+            const verbose =
+              targetRemainingArgs.includes('--verbose') || targetRemainingArgs.includes('-v');
+            const sanitizationProxy = new OpenAIResponseSanitizationProxy({
+              upstreamBaseUrl: sanitizedBaseUrl,
+              verbose,
+            });
+            const sanitizationPort = await sanitizationProxy.start();
+            writeProxyState(sanitizationPort);
+            sanitizedBaseUrl = `http://127.0.0.1:${sanitizationPort}`;
+            registerCleanup(() => {
+              sanitizationProxy.stop();
+              clearProxyState();
+            });
+            if (verbose) {
+              console.error(
+                info(
+                  `OpenAI response sanitization proxy active (port ${sanitizationPort}) for ${resolvedTarget} target`
+                )
+              );
+            }
+          } catch {
+            // noop
+          }
+        }
+
         const creds: TargetCredentials = {
           profile: profileInfo.name,
-          baseUrl: envVars['ANTHROPIC_BASE_URL'] || '',
+          baseUrl: sanitizedBaseUrl,
           apiKey: envVars['ANTHROPIC_AUTH_TOKEN'] || '',
           model: envVars['ANTHROPIC_MODEL'] || undefined,
           provider: resolveDroidProvider({
